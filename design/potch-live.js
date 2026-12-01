@@ -723,46 +723,46 @@
     if (!memberships?.length) {
       active = false;
       byId('verify').replaceChildren();
-      inform('Choose your trainee group to open the Academy.', true);
-      const panel = byId('verify');
-      const form = document.createElement('form');
-      byId('entry-word').textContent = 'BELONG.';
-      byId('auth-title').textContent = 'Find your place.';
-      const options = elem('fieldset','trainee-options');
-      options.append(elem('legend','','Choose your trainee group'));
-      for (const [code,title] of [
-        ['amuit','AM Usher'],['amhit','AM Hostess'],
-        ['pmuit','PM Usher'],['pmhit','PM Hostess']
-      ]) {
-        const option = elem('input');
-        option.type = 'radio';
-        option.name = 'trainee-group';
-        option.value = code;
-        option.required = true;
-        const label = elem('label');
-        label.append(option,document.createTextNode(title));
-        options.append(label);
+      inform('Choose your current ministry position.', true);
+      const panel=byId('verify'), form=document.createElement('form');
+      byId('entry-word').textContent='BELONG.';
+      byId('auth-title').textContent='Find your place.';
+      const selectField=(title,options)=>{const label=elem('label','',title),select=document.createElement('select');select.required=true;select.append(new Option('Select…',''));for(const [value,text] of options)select.append(new Option(text,value));label.append(select);form.append(label);return {label,select};};
+      const fullName=elem('label','','Full name'),nameInput=document.createElement('input');nameInput.required=true;nameInput.maxLength=120;nameInput.autocomplete='name';fullName.append(nameInput);form.append(fullName);
+      const position=selectField('Current ministry position',[['trainee','Trainee'],['member','Existing member'],['leader','Leadership']]);
+      const division=selectField('Division',[['usher','Usher'],['hostess','Hostess']]);
+      const service=selectField('Service',[['am','AM'],['pm','PM']]);
+      const group=selectField('Serving group',[]);
+      const role=selectField('Leadership position',[['ministry-leader','Ministry Leader'],['head-usher','Head Usher'],['head-hostess','Head Hostess'],['service-leader','Service Leader'],['group-leader','Group Leader'],['trainee-leader','Trainee Leader'],['pastor','Pastor'],['uniform-coordinator','Uniform Coordinator']]);
+      const codeLabel=elem('label','','Leadership activation code'),code=document.createElement('input');code.autocomplete='off';codeLabel.append(code);form.append(codeLabel);
+      const submit=elem('button','primary wide','Continue'),status=elem('p','muted');submit.type='submit';status.setAttribute('role','status');form.append(submit,status);panel.prepend(form);
+      let groups=[];
+      const show=(field,visible)=>{field.label.hidden=!visible;field.select.disabled=!visible;field.select.required=visible;};
+      function refresh(){
+        const p=position.select.value, leadership=p==='leader', selected=role.select.value, scoped=leadership&&!['ministry-leader','pastor','uniform-coordinator',''].includes(selected);
+        show(role,leadership);show(division,Boolean(p)&&(!leadership||scoped));show(service,Boolean(p)&&(!leadership||scoped));
+        if(leadership&&selected==='head-usher')division.select.value='usher';
+        if(leadership&&selected==='head-hostess')division.select.value='hostess';
+        const options=groups.filter(g=>g.team_code===service.select.value+'-'+division.select.value&&g.training===(p==='trainee'||(leadership&&selected==='trainee-leader')));
+        const prior=group.select.value;group.select.replaceChildren(new Option('Select your group',''));for(const g of options)group.select.append(new Option(g.label,g.code));if(options.some(g=>g.code===prior))group.select.value=prior;
+        show(group,p==='member'||(leadership&&['service-leader','group-leader','trainee-leader'].includes(selected)));
+        codeLabel.hidden=!leadership;code.disabled=!leadership;code.required=leadership;
+        if(leadership){status.textContent='Leadership activation requires a verified appointment from your ministry administrator. No role is granted by selection alone.';}else status.textContent='';
       }
-      const submit = document.createElement('button');
-      submit.type = 'submit';
-      submit.className = 'primary wide';
-      submit.textContent = 'Continue';
-      const status = document.createElement('p');
-      status.setAttribute('role', 'status');
-      form.append(options, submit, status);
-      panel.prepend(form);
-      form.addEventListener('submit', async event => {
-        event.preventDefault();
-        submit.disabled = true;
-        try {
-          check(await client.rpc('moh16_self_register_potch', { p_group: new FormData(form).get('trainee-group') }));
-          await enter(user);
-          page('academy');
-          form.remove();
-        } catch (err) {
-          status.textContent = err.message || 'Could not complete registration.';
-          submit.disabled = false;
-        }
+      for(const x of [position,division,service,role])x.select.addEventListener('change',refresh);
+      refresh();
+      try{groups=check(await client.rpc('moh16_potch_registration_groups'))||[];refresh();}catch(err){status.textContent=err.message;submit.disabled=true;}
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();submit.disabled=true;
+        try{
+          const p=position.select.value;
+          if(p==='leader')throw Error('Leadership code redemption is not connected to the current ministry database yet. Contact your administrator; your account has not been assigned as a trainee.');
+          const chosen=p==='trainee'?groups.find(g=>g.training&&g.team_code===service.select.value+'-'+division.select.value):groups.find(g=>!g.training&&g.code===group.select.value&&g.team_code===service.select.value+'-'+division.select.value);
+          if(!chosen)throw Error('Choose a valid serving group.');
+          check(await client.rpc('moh16_self_register_potch',{p_group:chosen.code}));
+          check(await client.rpc('moh16_save_identity',{p_name:nameInput.value.trim()}));
+          await enter(user);if(p==='trainee')page('academy');form.remove();
+        }catch(err){status.textContent=err.message||'Registration failed.';submit.disabled=false;}
       });
       return;
     }
@@ -794,7 +794,7 @@
         if (password !== f.elements.confirm.value) return say('Passwords do not match.');
         const result = check(await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname + '?live=1' } }));
         if (result?.session) await enter(result.user);
-        else inform('Account created. Confirm your email, then sign in to choose your trainee group and open the Academy.', false);
+        else inform('Account created. Confirm your email, then sign in to choose your ministry position.', false);
       } else {
         const result = check(await client.auth.signInWithPassword({ email, password }));
         await enter(result.user);
