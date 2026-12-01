@@ -486,6 +486,35 @@
       }, 'outline wide'));
       modal.append(button('Sign out', signOut, 'outline wide'));
     };
+    if (!byId('manage-own-account')) {
+      const panel=elem('div','b-flow');panel.id='manage-own-account';
+      panel.style.cssText='margin-top:24px;padding:20px;border:1px solid var(--line);border-radius:16px';
+      panel.append(elem('p','eyebrow','ACCOUNT SETTINGS'),elem('h2','','Manage account'),elem('p','muted','Permanently delete your account and personal ministry records. This cannot be undone. Leadership accounts or shared record dependencies may require administrator assistance.'));
+      const remove=button('Delete my account',()=>{
+        const modal=openModal('Delete your account?');
+        modal.append(elem('p','muted','Your account and personal ministry records will be permanently removed. Shared ministry configuration will be preserved.'));
+        const form=document.createElement('form');
+        const password=document.createElement('input');password.type='password';password.required=true;password.autocomplete='current-password';
+        const confirm=document.createElement('input');confirm.required=true;confirm.autocomplete='off';confirm.placeholder='DELETE';
+        const submit=elem('button','primary wide','Permanently delete account');submit.type='submit';submit.disabled=true;
+        const status=elem('p','muted');status.setAttribute('role','status');
+        const validate=()=>{submit.disabled=confirm.value!=='DELETE'||!password.value;};
+        password.oninput=validate;confirm.oninput=validate;
+        form.append(field('Confirm your password',password),field('Type DELETE to confirm',confirm),submit,button('Cancel',closeModal,'outline wide'),status);
+        modal.append(form);
+        form.onsubmit=async e=>{
+          e.preventDefault();if(submit.disabled||busy)return;busy=true;submit.disabled=true;status.textContent='Verifying your account…';
+          try{
+            const result=await client.functions.invoke('delete-own-account',{body:{password:password.value,confirmation:confirm.value}});
+            password.value='';
+            if(result.error){let detail;try{detail=await result.error.context?.json();}catch(_){}throw Error(detail?.error||result.error.message);}
+            if(result.data?.deleted!==true)throw Error('Deletion was not confirmed.');
+            active=false;try{await client.auth.signOut({scope:'local'});}catch(_){}
+            location.replace(location.pathname+'?account-deleted=1');
+          }catch(err){status.textContent=err.message||'Account deletion failed.';validate();}finally{busy=false;}
+        };
+      },'outline wide');remove.style.cssText='border-color:#ef4564;color:#ff7089';panel.append(remove);root.append(panel);
+    }
     if (byId('show-achievement')) byId('show-achievement').onclick = () => page('academy');
   }
 
@@ -873,7 +902,7 @@
       const result = await client.auth.getUser();
       if (recoveryEvent) return;
       if (result.data?.user) await enter(result.data.user);
-      else screen('welcome');
+      else {screen('welcome');if(new URLSearchParams(location.search).get('account-deleted')==='1')say('Your account has been deleted.');}
     } catch (err) { inform('Live connection unavailable: ' + (err.message || 'Check the site configuration.'), false); }
   }
   window.addEventListener('DOMContentLoaded', start, { once: true });
