@@ -180,6 +180,19 @@
     progress.setAttribute('aria-label','Assessment progress');
     root.append(progress);
   }
+  let countdownTarget = null;
+  function tickLiveCountdown() {
+    const el = byId('live-countdown');
+    if (!el) return;
+    const remaining = countdownTarget === null ? NaN : countdownTarget - Date.now();
+    el.hidden = !Number.isFinite(remaining) || remaining < 0;
+    if (el.hidden) return;
+    const minutes = Math.floor(remaining / 60000);
+    byId('days').textContent = String(Math.floor(minutes / 1440)).padStart(2,'0');
+    byId('hours').textContent = String(Math.floor(minutes / 60) % 24).padStart(2,'0');
+    byId('minutes').textContent = String(minutes % 60).padStart(2,'0');
+  }
+  setInterval(tickLiveCountdown, 1000);
   function sanitizeDashboard() {
     byId('greeting').textContent = 'Welcome, ' + name + '.';
     byId('member-name').textContent = name + (last ? ' ' + last : '');
@@ -199,6 +212,17 @@
     byId('service-status').textContent = upcoming
       ? [upcoming.service_date, upcoming.code?.toUpperCase(), upcoming.arrival?.slice(0,5)].filter(Boolean).join(' · ')
       : 'No upcoming service is assigned to your team.';
+    const arrival = upcoming?.arrival?.slice(0,5);
+    const date = upcoming?.service_date;
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(date || '') && /^\d{2}:\d{2}$/.test(arrival || '');
+    byId('live-assignment').hidden = !valid;
+    byId('live-service-code').textContent = upcoming?.code?.toUpperCase() || upcoming?.label || 'SERVICE';
+    byId('live-arrival').textContent = valid ? arrival : '';
+    countdownTarget = valid ? Date.parse(date + 'T' + arrival + ':00+02:00') : null;
+    tickLiveCountdown();
+    byId('poll-summary').textContent = state.vote || 'No availability response recorded for this Sunday.';
+    byId('live-poll-led').classList.toggle('green', Boolean(state.vote));
+
   }
   function page(id) {
     if (!active || !pages.includes(id)) return;
